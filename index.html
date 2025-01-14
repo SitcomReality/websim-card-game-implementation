@@ -4,6 +4,12 @@
 const SUITS = ['Hearts', 'Diamonds', 'Spades', 'Clubs'];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const VISIBLE_CARDS = 4;
+const SUIT_EMOJIS = {
+  'Hearts': '❤️',
+  'Diamonds': '💎',
+  'Spades': '♠️',
+  'Clubs': '🍀'
+};
 
 class CardGame {
   constructor() {
@@ -19,8 +25,17 @@ class CardGame {
     this.dealInitialCards();
     
     this.canvas = document.getElementById('gameCanvas');
+    this.resizeCanvas();
     this.ctx = this.canvas.getContext('2d');
     this.bindEvents();
+    this.render();
+
+    window.addEventListener('resize', () => this.resizeCanvas());
+  }
+
+  resizeCanvas() {
+    this.canvas.width = window.innerWidth;
+    this.canvas.height = window.innerHeight;
     this.render();
   }
 
@@ -74,7 +89,6 @@ class CardGame {
   }
 
   calculateScore(hand) {
-    // Simplified scoring implementation
     let score = 0;
     
     // Check sets
@@ -135,18 +149,29 @@ class CardGame {
 
     // Draw player hands
     this.player1Hand.forEach((card, i) => {
-      this.drawCard(card, 50 + i * 60, 250);
+      this.drawCard(card, 50 + i * 60, this.canvas.height * 0.4);
     });
 
     this.player2Hand.forEach((card, i) => {
-      this.drawCard(card, 50 + i * 60, 400);
+      this.drawCard(card, 50 + i * 60, this.canvas.height * 0.7);
     });
 
-    // Draw player labels
-    this.ctx.fillStyle = 'black';
-    this.ctx.font = '20px Arial';
-    this.ctx.fillText(`Player 1${this.currentPlayer === 1 ? ' (Current Turn)' : ''}`, 50, 230);
-    this.ctx.fillText(`Player 2${this.currentPlayer === 2 ? ' (Current Turn)' : ''}`, 50, 380);
+    // Draw player labels with gradient
+    this.ctx.fillStyle = 'white';
+    this.ctx.font = '24px Arial';
+    const gradient = this.ctx.createLinearGradient(0, 0, this.canvas.width * 0.3, 0);
+    gradient.addColorStop(0, '#4CAF50');
+    gradient.addColorStop(1, '#2196F3');
+    
+    this.ctx.fillStyle = gradient;
+    const p1Score = this.calculateScore(this.player1Hand);
+    const p2Score = this.calculateScore(this.player2Hand);
+    
+    this.ctx.fillText(`Player 1${this.currentPlayer === 1 ? ' 👈' : ''}`, 50, this.canvas.height * 0.4 - 20);
+    this.ctx.fillText(`Score: ${p1Score}`, 50, this.canvas.height * 0.4 - 50);
+    
+    this.ctx.fillText(`Player 2${this.currentPlayer === 2 ? ' 👈' : ''}`, 50, this.canvas.height * 0.7 - 20);
+    this.ctx.fillText(`Score: ${p2Score}`, 50, this.canvas.height * 0.7 - 50);
   }
 
   drawCard(card, x, y) {
@@ -164,7 +189,17 @@ class CardGame {
     this.ctx.fillStyle = ['Hearts', 'Diamonds'].includes(card.suit) ? 'red' : 'black';
     this.ctx.font = '20px Arial';
     this.ctx.fillText(card.rank, x + 10, y + 30);
-    this.ctx.fillText(card.suit[0], x + 10, y + 60);
+    
+    // Draw suit emojis based on card number
+    const emoji = SUIT_EMOJIS[card.suit];
+    const number = isNaN(card.rank) ? (card.rank === 'A' ? 1 : 10) : parseInt(card.rank);
+    
+    this.ctx.font = '16px Arial';
+    for (let i = 0; i < number; i++) {
+      const row = Math.floor(i / 3);
+      const col = i % 3;
+      this.ctx.fillText(emoji, x + 10 + col * 25, y + 60 + row * 20);
+    }
   }
 
   bindEvents() {
@@ -190,20 +225,34 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 <style>
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #1a1a1a;
+  color: #ffffff;
+  overflow: hidden;
+}
+
 #gameCanvas {
-  border: 1px solid #ccc;
-  margin: 20px;
+  display: block;
 }
 
 #results {
-  margin: 20px;
-  font-size: 18px;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(0, 0, 0, 0.8);
+  padding: 20px;
+  border-radius: 10px;
+  font-size: 24px;
   font-family: Arial, sans-serif;
+  text-align: center;
 }
 </style>
 </head>
 <body>
-  <canvas id="gameCanvas" width="800" height="600"></canvas>
+  <canvas id="gameCanvas"></canvas>
   <div id="results"></div>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body></html>
