@@ -1,6 +1,5 @@
-<html><head><base href="." />
-<script type="module">
-const SUITS = ['Hearts', 'Diamonds', 'Spades', 'Clubs'];
+<html><head><base href=".">
+<script type="module">const SUITS = ['Hearts', 'Diamonds', 'Spades', 'Clubs'];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'Mirror', 'Erase', 'Redraw'];
 const VISIBLE_CARDS = 4;
 const SUIT_EMOJIS = {
@@ -19,7 +18,7 @@ const SPECIAL_TEXT = {
   'Erase': 'Remove the last card from your hand',
   'Redraw': 'Shuffle and redraw (your turn ends)'
 };
-
+let animationFrameId;
 class Particle {
   constructor(x, y, text, color, size) {
     this.x = x;
@@ -30,32 +29,32 @@ class Particle {
     this.velocityX = Math.random() * 2 - 1;
     this.velocityY = Math.random() * 2 - 1;
   }
-
   update() {
     this.x += this.velocityX;
     this.y += this.velocityY;
-    this.size *= 0.9;
+    this.velocityX *= 0.98;
+    this.velocityY *= 0.98;
+    this.velocityY += 0.1;
+    this.size *= 0.97;
   }
-
   draw(ctx) {
     ctx.fillStyle = this.color;
     ctx.font = `${this.size}px Arial`;
     ctx.fillText(this.text, this.x, this.y);
   }
 }
-
 class CardGame {
   constructor() {
+    this.lastTimestamp = 0;
+    this.animationLoop = this.animationLoop.bind(this);
     this.initializeGame();
   }
-
   async initializeGame() {
     if (document.readyState === 'loading') {
       await new Promise(resolve => {
         document.addEventListener('DOMContentLoaded', resolve);
       });
     }
-
     this.deck = [];
     this.visibleCards = [];
     this.player1Hand = [];
@@ -63,20 +62,18 @@ class CardGame {
     this.currentPlayer = 1;
     this.gameOver = false;
     this.particles = [];
-    
     this.initializeDeck();
     this.shuffleDeck();
     this.dealInitialCards();
-    
     this.canvas = document.getElementById('gameCanvas');
     this.ctx = this.canvas.getContext('2d');
     this.resizeCanvas();
     this.bindEvents();
     this.render();
-
+    this.lastTimestamp = performance.now();
+    this.startAnimationLoop();
     window.addEventListener('resize', () => this.resizeCanvas());
   }
-
   resizeCanvas() {
     if (!this.canvas) return;
     this.canvas.width = window.innerWidth;
@@ -85,28 +82,33 @@ class CardGame {
       this.render();
     }
   }
-
   initializeDeck() {
-    // Add regular cards
     for (let i = 0; i < 13; i++) {
       for (const suit of SUITS) {
-        this.deck.push({ rank: RANKS[i], suit });
+        this.deck.push({
+          rank: RANKS[i],
+          suit
+        });
       }
     }
-    // Add special cards
     for (let i = 0; i < 2; i++) {
       for (const rank of ['Mirror', 'Erase', 'Redraw']) {
-        this.deck.push({ rank, suit: 'Special', isSpecial: true });
+        this.deck.push({
+          rank,
+          suit: 'Special',
+          isSpecial: true
+        });
       }
     }
   }
-
   handleSpecialCard(card) {
-    switch(card.rank) {
+    switch (card.rank) {
       case 'Mirror':
         const opponent = this.currentPlayer === 1 ? this.player2Hand : this.player1Hand;
         if (opponent.length > 0) {
-          const lastCard = { ...opponent[opponent.length - 1] };
+          const lastCard = {
+            ...opponent[opponent.length - 1]
+          };
           if (this.currentPlayer === 1) {
             this.player1Hand.push(lastCard);
           } else {
@@ -131,69 +133,60 @@ class CardGame {
         break;
     }
   }
-
   shuffleDeck() {
     for (let i = this.deck.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [this.deck[i], this.deck[j]] = [this.deck[j], this.deck[i]];
     }
   }
-
   dealInitialCards() {
     for (let i = 0; i < VISIBLE_CARDS; i++) {
       this.visibleCards.push(this.deck.pop());
     }
   }
-
   selectCard(index) {
     if (this.gameOver) return;
-    
     const selectedCard = this.visibleCards[index];
     if (!selectedCard) return;
-
     if (this.currentPlayer === 1) {
       this.player1Hand.push(selectedCard);
     } else {
       this.player2Hand.push(selectedCard);
     }
-
     if (selectedCard.isSpecial) {
       this.handleSpecialCard(selectedCard);
     }
-
     this.visibleCards.splice(index, 1);
-    
     if (this.deck.length > 0) {
       this.visibleCards.push(this.deck.pop());
     }
-
     this.currentPlayer = this.currentPlayer === 1 ? 2 : 1;
-    
     if (this.deck.length === 0 && this.visibleCards.length === 0) {
       this.gameOver = true;
       this.showResults();
     }
-
     this.render();
   }
-
   rankToNumber(rank) {
     switch (rank) {
-      case 'A': return 1;
-      case 'J': return 11;
-      case 'Q': return 12;
-      case 'K': return 13;
-      default: return parseInt(rank) || 0;
+      case 'A':
+        return 1;
+      case 'J':
+        return 11;
+      case 'Q':
+        return 12;
+      case 'K':
+        return 13;
+      default:
+        return parseInt(rank) || 0;
     }
   }
-
   getSequencePoints(length) {
     if (length >= 3) {
       return (length - 2) * 5;
     }
     return 0;
   }
-
   calculateSequenceScore(ranks) {
     let sequenceScore = 0;
     let currentSequenceLength = 1;
@@ -208,55 +201,57 @@ class CardGame {
     sequenceScore += this.getSequencePoints(currentSequenceLength);
     return sequenceScore;
   }
-
   calculateScore(hand) {
     let score = 0;
-
-    const rankCounts = {};
-    for (const card of hand) {
-      if (!card.isSpecial) {
-        rankCounts[card.rank] = (rankCounts[card.rank] || 0) + 1;
-      }
-    }
-    
-    for (const count of Object.values(rankCounts)) {
-      if (count >= 3) {
-        score += (count - 2) * 5;
-      }
-    }
-
+    const rankGroups = {};
     const suitGroups = {};
     for (const card of hand) {
       if (!card.isSpecial) {
-        if (!suitGroups[card.suit]) {
-          suitGroups[card.suit] = [];
-        }
-        suitGroups[card.suit].push(this.rankToNumber(card.rank));
+        if (!rankGroups[card.rank]) rankGroups[card.rank] = [];
+        rankGroups[card.rank].push(card);
+        if (!suitGroups[card.suit]) suitGroups[card.suit] = [];
+        suitGroups[card.suit].push(card);
       }
     }
-
-    for (const ranks of Object.values(suitGroups)) {
-      ranks.sort((a, b) => a - b);
-      let aceLowRanks = [...ranks];
-      let aceHighRanks = [...ranks];
-
-      if (aceLowRanks.includes(1)) {
-        aceHighRanks = aceHighRanks.map(rank => rank === 1 ? 14 : rank).sort((a,b) => a - b);
-      }
-
-      score += this.calculateSequenceScore(aceLowRanks);
-      if (JSON.stringify(aceLowRanks) !== JSON.stringify(aceHighRanks)) {
-        score += this.calculateSequenceScore(aceHighRanks);
+    for (const cards of Object.values(rankGroups)) {
+      if (cards.length === 2) score += 2;
+      if (cards.length === 3) score += 5;
+      if (cards.length === 4) score += 10;
+    }
+    for (const cards of Object.values(suitGroups)) {
+      if (cards.length >= 5) {
+        score += 10;
+        this.particles.push(new Particle(this.canvas.width / 2, this.canvas.height / 2, "FLUSH!", SUIT_EMOJIS[cards[0].suit], 48));
       }
     }
-
+    const ranks = [...new Set(hand.filter(c => !c.isSpecial).map(c => this.rankToNumber(c.rank)))].sort((a, b) => a - b);
+    let maxLength = 1;
+    let currentLength = 1;
+    for (let i = 1; i < ranks.length; i++) {
+      if (ranks[i] === ranks[i - 1] + 1) {
+        currentLength++;
+        maxLength = Math.max(maxLength, currentLength);
+      } else {
+        currentLength = 1;
+      }
+    }
+    if (ranks.includes(1)) {
+      const lowStraight = ranks.filter(r => r <= 5).length;
+      maxLength = Math.max(maxLength, lowStraight);
+    }
+    if (ranks.includes(1) && ranks.includes(13)) {
+      const highStraight = ranks.filter(r => r >= 10 || r === 1).length;
+      maxLength = Math.max(maxLength, highStraight);
+    }
+    if (maxLength >= 5) {
+      score += 10;
+      this.particles.push(new Particle(this.canvas.width / 2, this.canvas.height / 2, "STRAIGHT!", "🎲", 48));
+    }
     return score;
   }
-
   showResults() {
     const p1Score = this.calculateScore(this.player1Hand);
     const p2Score = this.calculateScore(this.player2Hand);
-    
     const resultDiv = document.getElementById('results');
     resultDiv.innerHTML = `
       Game Over!<br>
@@ -265,44 +260,33 @@ class CardGame {
       ${p1Score > p2Score ? 'Player 1 Wins!' : p1Score < p2Score ? 'Player 2 Wins!' : 'It\'s a Tie!'}
     `;
   }
-
   render() {
     if (!this.ctx) return;
-    
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    
     this.visibleCards.forEach((card, i) => {
       this.drawCard(card, 50 + i * 120, 50);
     });
-
     this.player1Hand.forEach((card, i) => {
       this.drawCard(card, 50 + i * 60, this.canvas.height * 0.4);
     });
-
     this.player2Hand.forEach((card, i) => {
       this.drawCard(card, 50 + i * 60, this.canvas.height * 0.7);
     });
-
     this.ctx.fillStyle = 'white';
     this.ctx.font = '24px Arial';
     const gradient = this.ctx.createLinearGradient(0, 0, this.canvas.width * 0.3, 0);
     gradient.addColorStop(0, '#4CAF50');
     gradient.addColorStop(1, '#2196F3');
-    
     this.ctx.fillStyle = gradient;
     const p1Score = this.calculateScore(this.player1Hand);
     const p2Score = this.calculateScore(this.player2Hand);
-    
     this.ctx.fillText(`Player 1${this.currentPlayer === 1 ? ' 👈' : ''}`, 50, this.canvas.height * 0.4 - 20);
     this.ctx.fillText(`Score: ${p1Score}`, 50, this.canvas.height * 0.4 - 50);
-    
     this.ctx.fillText(`Player 2${this.currentPlayer === 2 ? ' 👈' : ''}`, 50, this.canvas.height * 0.7 - 20);
     this.ctx.fillText(`Score: ${p2Score}`, 50, this.canvas.height * 0.7 - 50);
-
     this.ctx.fillStyle = 'white';
     this.ctx.font = '24px Arial';
     this.ctx.fillText(`Deck: ${this.deck.length}`, this.canvas.width - 100, 50);
-
     this.particles.forEach((particle, i) => {
       particle.update();
       particle.draw(this.ctx);
@@ -311,21 +295,16 @@ class CardGame {
       }
     });
   }
-
   drawCard(card, x, y) {
     this.ctx.fillStyle = 'white';
     this.ctx.strokeStyle = 'black';
     this.ctx.lineWidth = 2;
-    
     this.ctx.beginPath();
     this.ctx.roundRect(x, y, 100, 140, 10);
     this.ctx.fill();
     this.ctx.stroke();
-    
-    this.ctx.fillStyle = card.isSpecial ? 'purple' : 
-      ['Hearts', 'Diamonds'].includes(card.suit) ? 'blue' : 'green';
+    this.ctx.fillStyle = card.isSpecial ? 'purple' : card.suit === 'Hearts' ? 'red' : card.suit === 'Spades' ? 'black' : card.suit === 'Diamonds' ? 'blue' : 'green';
     this.ctx.font = '20px Arial';
-    
     if (card.isSpecial) {
       const emoji = SPECIAL_EMOJIS[card.rank];
       this.ctx.fillText(emoji, x + 10, y + 30);
@@ -344,7 +323,6 @@ class CardGame {
       this.ctx.fillText(card.rank, x + 10, y + 30);
       const emoji = SUIT_EMOJIS[card.suit];
       const number = this.rankToNumber(card.rank);
-      
       this.ctx.font = '16px Arial';
       for (let i = 0; i < number; i++) {
         const row = Math.floor(i / 3);
@@ -353,13 +331,11 @@ class CardGame {
       }
     }
   }
-
   bindEvents() {
-    this.canvas.addEventListener('click', (e) => {
+    this.canvas.addEventListener('click', e => {
       const rect = this.canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      
       if (y >= 50 && y <= 190) {
         const cardIndex = Math.floor((x - 50) / 120);
         if (cardIndex >= 0 && cardIndex < this.visibleCards.length) {
@@ -369,10 +345,19 @@ class CardGame {
       }
     });
   }
+  startAnimationLoop() {
+    this.animationLoop(performance.now());
+  }
+  animationLoop(timestamp) {
+    const deltaTime = timestamp - this.lastTimestamp;
+    this.lastTimestamp = timestamp;
+    if (this.ctx) {
+      this.render();
+    }
+    animationFrameId = requestAnimationFrame(this.animationLoop);
+  }
 }
-
-new CardGame();
-</script>
+new CardGame();</script>
 <style>
 body {
   margin: 0;
