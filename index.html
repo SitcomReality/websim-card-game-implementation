@@ -1,0 +1,209 @@
+<html><head><base href="." />
+<script type="module">
+// Card game implementation
+const SUITS = ['Hearts', 'Diamonds', 'Spades', 'Clubs'];
+const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const VISIBLE_CARDS = 4;
+
+class CardGame {
+  constructor() {
+    this.deck = [];
+    this.visibleCards = [];
+    this.player1Hand = [];
+    this.player2Hand = [];
+    this.currentPlayer = 1;
+    this.gameOver = false;
+    
+    this.initializeDeck();
+    this.shuffleDeck();
+    this.dealInitialCards();
+    
+    this.canvas = document.getElementById('gameCanvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.bindEvents();
+    this.render();
+  }
+
+  initializeDeck() {
+    for (const suit of SUITS) {
+      for (const rank of RANKS) {
+        this.deck.push({ rank, suit });
+      }
+    }
+  }
+
+  shuffleDeck() {
+    for (let i = this.deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [this.deck[i], this.deck[j]] = [this.deck[j], this.deck[i]];
+    }
+  }
+
+  dealInitialCards() {
+    for (let i = 0; i < VISIBLE_CARDS; i++) {
+      this.visibleCards.push(this.deck.pop());
+    }
+  }
+
+  selectCard(index) {
+    if (this.gameOver) return;
+    
+    const selectedCard = this.visibleCards[index];
+    if (!selectedCard) return;
+
+    if (this.currentPlayer === 1) {
+      this.player1Hand.push(selectedCard);
+    } else {
+      this.player2Hand.push(selectedCard);
+    }
+
+    this.visibleCards.splice(index, 1);
+    
+    if (this.deck.length > 0) {
+      this.visibleCards.push(this.deck.pop());
+    }
+
+    this.currentPlayer = this.currentPlayer === 1 ? 2 : 1;
+    
+    if (this.deck.length === 0 && this.visibleCards.length === 0) {
+      this.gameOver = true;
+      this.showResults();
+    }
+
+    this.render();
+  }
+
+  calculateScore(hand) {
+    // Simplified scoring implementation
+    let score = 0;
+    
+    // Check sets
+    const rankCounts = {};
+    hand.forEach(card => {
+      rankCounts[card.rank] = (rankCounts[card.rank] || 0) + 1;
+    });
+    
+    Object.values(rankCounts).forEach(count => {
+      if (count >= 3) score += (count - 2) * 5;
+    });
+
+    // Check sequences
+    const suitGroups = {};
+    SUITS.forEach(suit => suitGroups[suit] = []);
+    
+    hand.forEach(card => {
+      suitGroups[card.suit].push(RANKS.indexOf(card.rank));
+    });
+
+    Object.values(suitGroups).forEach(ranks => {
+      ranks.sort((a, b) => a - b);
+      let seqLength = 1;
+      for (let i = 1; i < ranks.length; i++) {
+        if (ranks[i] === ranks[i-1] + 1) {
+          seqLength++;
+        } else {
+          if (seqLength >= 3) score += (seqLength - 2) * 5;
+          seqLength = 1;
+        }
+      }
+      if (seqLength >= 3) score += (seqLength - 2) * 5;
+    });
+
+    return score;
+  }
+
+  showResults() {
+    const p1Score = this.calculateScore(this.player1Hand);
+    const p2Score = this.calculateScore(this.player2Hand);
+    
+    const resultDiv = document.getElementById('results');
+    resultDiv.innerHTML = `
+      Game Over!<br>
+      Player 1 Score: ${p1Score}<br>
+      Player 2 Score: ${p2Score}<br>
+      ${p1Score > p2Score ? 'Player 1 Wins!' : p1Score < p2Score ? 'Player 2 Wins!' : 'It\'s a Tie!'}
+    `;
+  }
+
+  render() {
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    
+    // Draw visible cards
+    this.visibleCards.forEach((card, i) => {
+      this.drawCard(card, 50 + i * 120, 50);
+    });
+
+    // Draw player hands
+    this.player1Hand.forEach((card, i) => {
+      this.drawCard(card, 50 + i * 60, 250);
+    });
+
+    this.player2Hand.forEach((card, i) => {
+      this.drawCard(card, 50 + i * 60, 400);
+    });
+
+    // Draw player labels
+    this.ctx.fillStyle = 'black';
+    this.ctx.font = '20px Arial';
+    this.ctx.fillText(`Player 1${this.currentPlayer === 1 ? ' (Current Turn)' : ''}`, 50, 230);
+    this.ctx.fillText(`Player 2${this.currentPlayer === 2 ? ' (Current Turn)' : ''}`, 50, 380);
+  }
+
+  drawCard(card, x, y) {
+    this.ctx.fillStyle = 'white';
+    this.ctx.strokeStyle = 'black';
+    this.ctx.lineWidth = 2;
+    
+    // Card background
+    this.ctx.beginPath();
+    this.ctx.roundRect(x, y, 100, 140, 10);
+    this.ctx.fill();
+    this.ctx.stroke();
+    
+    // Card content
+    this.ctx.fillStyle = ['Hearts', 'Diamonds'].includes(card.suit) ? 'red' : 'black';
+    this.ctx.font = '20px Arial';
+    this.ctx.fillText(card.rank, x + 10, y + 30);
+    this.ctx.fillText(card.suit[0], x + 10, y + 60);
+  }
+
+  bindEvents() {
+    this.canvas.addEventListener('click', (e) => {
+      const rect = this.canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      
+      // Check if clicking visible cards
+      if (y >= 50 && y <= 190) {
+        const cardIndex = Math.floor((x - 50) / 120);
+        if (cardIndex >= 0 && cardIndex < this.visibleCards.length) {
+          this.selectCard(cardIndex);
+        }
+      }
+    });
+  }
+}
+
+// Start game when document is loaded
+document.addEventListener('DOMContentLoaded', () => {
+  new CardGame();
+});
+</script>
+<style>
+#gameCanvas {
+  border: 1px solid #ccc;
+  margin: 20px;
+}
+
+#results {
+  margin: 20px;
+  font-size: 18px;
+  font-family: Arial, sans-serif;
+}
+</style>
+</head>
+<body>
+  <canvas id="gameCanvas" width="800" height="600"></canvas>
+  <div id="results"></div>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body></html>
