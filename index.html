@@ -26,21 +26,30 @@ class Particle {
     this.text = text;
     this.color = color;
     this.size = size;
-    this.velocityX = Math.random() * 2 - 1;
-    this.velocityY = Math.random() * 2 - 1;
+    this.velocityX = Math.random() * 20 - 10;
+    this.velocityY = Math.random() * -15 - 5;
+    this.opacity = 1;
+    this.createdAt = performance.now();
+    this.lifetime = size > 40 ? 6000 : size > 30 ? 4000 : 2000;
   }
   update() {
+    const age = performance.now() - this.createdAt;
+    const lifePercent = age / this.lifetime;
     this.x += this.velocityX;
     this.y += this.velocityY;
     this.velocityX *= 0.98;
     this.velocityY *= 0.98;
-    this.velocityY += 0.1;
-    this.size *= 0.97;
+    this.velocityY += 0.5;
+    this.opacity = Math.max(0, 1 - lifePercent);
+    return age < this.lifetime;
   }
   draw(ctx) {
+    ctx.save();
+    ctx.globalAlpha = this.opacity;
     ctx.fillStyle = this.color;
     ctx.font = `${this.size}px Arial`;
     ctx.fillText(this.text, this.x, this.y);
+    ctx.restore();
   }
 }
 class CardGame {
@@ -187,6 +196,19 @@ class CardGame {
     }
     return 0;
   }
+  getMaxSequenceLength(ranks) {
+    let maxLength = 1;
+    let currentLength = 1;
+    for (let i = 1; i < ranks.length; i++) {
+      if (ranks[i] === ranks[i - 1] + 1) {
+        currentLength++;
+        maxLength = Math.max(maxLength, currentLength);
+      } else {
+        currentLength = 1;
+      }
+    }
+    return maxLength;
+  }
   calculateSequenceScore(ranks) {
     let sequenceScore = 0;
     let currentSequenceLength = 1;
@@ -214,38 +236,36 @@ class CardGame {
       }
     }
     for (const cards of Object.values(rankGroups)) {
-      if (cards.length === 2) score += 2;
-      if (cards.length === 3) score += 5;
-      if (cards.length === 4) score += 10;
+      if (cards.length === 2) {
+        score += 2;
+        this.particles.push(new Particle(this.canvas.width / 2, this.canvas.height / 2, "PAIR!", "#88ff88", 24));
+      }
+      if (cards.length === 3) {
+        score += 5;
+        this.particles.push(new Particle(this.canvas.width / 2, this.canvas.height / 2, "THREE OF A KIND!", "#ffff00", 32));
+      }
+      if (cards.length === 4) {
+        score += 10;
+        this.particles.push(new Particle(this.canvas.width / 2, this.canvas.height / 2, "FOUR OF A KIND!", "#ff00ff", 48));
+      }
     }
     for (const cards of Object.values(suitGroups)) {
       if (cards.length >= 5) {
         score += 10;
-        this.particles.push(new Particle(this.canvas.width / 2, this.canvas.height / 2, "FLUSH!", SUIT_EMOJIS[cards[0].suit], 48));
+        this.particles.push(new Particle(this.canvas.width / 2, this.canvas.height / 2, "FLUSH!", "#ff0000", 48));
+        for (let i = 0; i < 8; i++) {
+          this.particles.push(new Particle(this.canvas.width / 2, this.canvas.height / 2, SUIT_EMOJIS[cards[0].suit], "#ffffff", 32));
+        }
       }
     }
     const ranks = [...new Set(hand.filter(c => !c.isSpecial).map(c => this.rankToNumber(c.rank)))].sort((a, b) => a - b);
-    let maxLength = 1;
-    let currentLength = 1;
-    for (let i = 1; i < ranks.length; i++) {
-      if (ranks[i] === ranks[i - 1] + 1) {
-        currentLength++;
-        maxLength = Math.max(maxLength, currentLength);
-      } else {
-        currentLength = 1;
-      }
-    }
-    if (ranks.includes(1)) {
-      const lowStraight = ranks.filter(r => r <= 5).length;
-      maxLength = Math.max(maxLength, lowStraight);
-    }
-    if (ranks.includes(1) && ranks.includes(13)) {
-      const highStraight = ranks.filter(r => r >= 10 || r === 1).length;
-      maxLength = Math.max(maxLength, highStraight);
-    }
+    let maxLength = this.getMaxSequenceLength(ranks);
     if (maxLength >= 5) {
       score += 10;
-      this.particles.push(new Particle(this.canvas.width / 2, this.canvas.height / 2, "STRAIGHT!", "🎲", 48));
+      this.particles.push(new Particle(this.canvas.width / 2, this.canvas.height / 2, "STRAIGHT!", "#00ffff", 48));
+      for (let i = 0; i < 8; i++) {
+        this.particles.push(new Particle(this.canvas.width / 2, this.canvas.height / 2, Math.floor(Math.random() * 10 + 1).toString(), `hsl(${Math.random() * 360}, 100%, 50%)`, 32));
+      }
     }
     return score;
   }
@@ -287,12 +307,12 @@ class CardGame {
     this.ctx.fillStyle = 'white';
     this.ctx.font = '24px Arial';
     this.ctx.fillText(`Deck: ${this.deck.length}`, this.canvas.width - 100, 50);
-    this.particles.forEach((particle, i) => {
-      particle.update();
-      particle.draw(this.ctx);
-      if (particle.size < 1) {
-        this.particles.splice(i, 1);
+    this.particles = this.particles.filter(particle => {
+      const alive = particle.update();
+      if (alive) {
+        particle.draw(this.ctx);
       }
+      return alive;
     });
   }
   drawCard(card, x, y) {
@@ -376,12 +396,14 @@ body {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  background: rgba(0, 0, 0, 0.8);
-  padding: 20px;
-  border-radius: 10px;
-  font-size: 24px;
+  background: rgba(0, 0, 0, 0.9);
+  padding: 30px;
+  border-radius: 15px;
+  font-size: 36px;
   font-family: Arial, sans-serif;
   text-align: center;
+  color: #fff;
+  text-shadow: 0 0 10px rgba(255,255,255,0.5);
 }
 </style>
 </head>
