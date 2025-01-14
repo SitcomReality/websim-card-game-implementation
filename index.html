@@ -20,6 +20,57 @@ const SPECIAL_TEXT = {
   'Redraw': 'Shuffle and redraw (your turn ends)'
 };
 
+class Particle {
+  constructor(x, y, vx, vy, radius, color) {
+    this.x = x;
+    this.y = y;
+    this.vx = vx;
+    this.vy = vy;
+    this.radius = radius;
+    this.color = color;
+  }
+
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.vx *= 0.99;
+    this.vy *= 0.99;
+  }
+
+  draw(ctx) {
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.radius, 0, 2 * Math.PI);
+    ctx.fillStyle = this.color;
+    ctx.fill();
+  }
+}
+
+class ParticleSystem {
+  constructor() {
+    this.particles = [];
+  }
+
+  addParticle(particle) {
+    this.particles.push(particle);
+  }
+
+  update() {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const particle = this.particles[i];
+      particle.update();
+      if (particle.x < 0 || particle.x > window.innerWidth || particle.y < 0 || particle.y > window.innerHeight) {
+        this.particles.splice(i, 1);
+      }
+    }
+  }
+
+  draw(ctx) {
+    for (const particle of this.particles) {
+      particle.draw(ctx);
+    }
+  }
+}
+
 class CardGame {
   constructor() {
     this.initializeGame();
@@ -150,6 +201,7 @@ class CardGame {
     }
 
     this.render();
+    this.createCelebrationParticles();
   }
 
   rankToNumber(rank) {
@@ -241,6 +293,20 @@ class CardGame {
     `;
   }
 
+  createCelebrationParticles() {
+    const particleSystem = new ParticleSystem();
+    for (let i = 0; i < 100; i++) {
+      const x = window.innerWidth / 2;
+      const y = window.innerHeight / 2;
+      const vx = Math.random() * 2 - 1;
+      const vy = Math.random() * 2 - 1;
+      const radius = Math.random() * 2 + 1;
+      const color = `hsl(${Math.random() * 360}, 100%, 50%)`;
+      particleSystem.addParticle(new Particle(x, y, vx, vy, radius, color));
+    }
+    this.particleSystem = particleSystem;
+  }
+
   render() {
     if (!this.ctx) return;
     
@@ -257,6 +323,11 @@ class CardGame {
     this.player2Hand.forEach((card, i) => {
       this.drawCard(card, 50 + i * 60, this.canvas.height * 0.7);
     });
+
+    if (this.particleSystem) {
+      this.particleSystem.update();
+      this.particleSystem.draw(this.ctx);
+    }
 
     this.ctx.fillStyle = 'white';
     this.ctx.font = '24px Arial';
@@ -286,7 +357,7 @@ class CardGame {
     this.ctx.stroke();
     
     this.ctx.fillStyle = card.isSpecial ? 'purple' : 
-      ['Hearts', 'Diamonds'].includes(card.suit) ? 'red' : 'black';
+      ['Hearts', 'Diamonds'].includes(card.suit) ? 'red' : ['Clubs'].includes(card.suit) ? 'green' : 'black';
     this.ctx.font = '20px Arial';
     
     if (card.isSpecial) {
